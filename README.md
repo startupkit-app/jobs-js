@@ -101,7 +101,7 @@ const result = await kit.apply(
 console.log(result.id, result.status); // "app_…", "submitted"
 ```
 
-### Submission context and campaign attribution
+## Submission context and campaign attribution
 
 If your careers site submits through a server, forward the applicant's IP only
 when your hosting platform or trusted reverse proxy supplies it. Omit unknown
@@ -110,7 +110,11 @@ Turnstile token through `turnstileToken` when your form collects one. Any checks
 reported under `client.portal_checks` describe your own portal's checks.
 
 ```ts
-await kit.apply(job.id, {
+import { createClient } from "@startupkit-app/jobs";
+
+const serverKit = createClient({ secretKey: process.env.STARTUPKIT_SECRET_KEY });
+
+await serverKit.apply("tok_abc123", {
   email: "candidate@example.com",
   client: {
     ip: "203.0.113.7", // example only; use the IP from your trusted ingress
