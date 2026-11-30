@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createClient, KitApiError, KitInsightError } from "../src/index";
+import { createClient, KitApiError, KitInsightError, type ApplicationInput } from "../src/index";
 import { jsonResponse, stubFetch } from "./helpers";
 
 const client = () => createClient({ publishableKey: "pk_test" });
@@ -81,6 +81,27 @@ describe("apply", () => {
     expect(calls[0]!.body).toEqual({
       application: { email: "jane@example.com" },
     });
+  });
+
+  it("keeps client context, campaign tags and versioned answers inside application", async () => {
+    const { calls } = stubFetch(() => jsonResponse(submitted, 201));
+    const input: ApplicationInput = {
+      email: "jane@example.com",
+      client: {
+        ip: "203.0.113.7",
+        timezone: "Europe/Warsaw",
+        geo: { country: "PL" },
+        portal_checks: { honeypot: "clean" },
+      },
+      utm: { utm_source: "example-board" },
+      schema_token: "current-form-token",
+      response_format: "option_ids_v1",
+      responses: { work_pattern: ["11111111-1111-4111-8111-111111111111"] },
+    };
+
+    await serverClient().apply("tok_abc", input, { turnstileToken: "ts-token-1" });
+
+    expect(calls[0]!.body).toEqual({ application: input, turnstile_token: "ts-token-1" });
   });
 
   it("surfaces 409 already_applied as a KitApiError", async () => {

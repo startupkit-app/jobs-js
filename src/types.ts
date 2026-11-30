@@ -197,18 +197,53 @@ export interface UploadTicket {
   };
 }
 
+/** Optional context from the career site that received the application. */
+export interface ApplicationClientContext {
+  /** Applicant IPv4/IPv6 address from a trusted ingress, honored for secret keys only. */
+  ip?: string | null;
+  user_agent?: string;
+  accept_language?: string;
+  referrer?: string;
+  landing_url?: string;
+  /** ISO 8601 timestamps with an explicit UTC offset. */
+  form_started_at?: string;
+  submitted_at?: string;
+  /** IANA time zone, such as `Europe/Warsaw`. */
+  timezone?: string;
+  geo?: {
+    /** ISO 3166-1 alpha-2 country code. */
+    country?: string;
+    timezone?: string;
+  };
+  /** Results from the portal's own checks, independent of Kit's verification. */
+  portal_checks?: {
+    turnstile?: "passed" | "failed" | "unavailable" | "skipped";
+    honeypot?: "clean" | "triggered" | "unavailable" | "skipped";
+  };
+}
+
+/** Campaign tags accepted by the application endpoint. */
+export type ApplicationUtm = Partial<
+  Record<"utm_source" | "utm_medium" | "utm_campaign" | "utm_term" | "utm_content", string>
+>;
+
 /** Application payload for `apply`. */
 export interface ApplicationInput {
   email: string;
   first_name?: string;
   last_name?: string;
   phone?: string;
-  /** Answers to screening questions, keyed by `Question.key`. */
-  responses?: Record<string, string>;
+  /** Answers keyed by field or question. Use option IDs for versioned choices. */
+  responses?: Record<string, string | string[]>;
   /** Signed id from `uploadFile` / `createUpload` for the resume. */
   resume_signed_id?: string;
   /** Extra file fields, keyed by `FormField.name` → signed id. */
   files?: Record<string, string>;
+  client?: ApplicationClientContext;
+  utm?: ApplicationUtm;
+  /** Current token from the form schema for versioned choices. */
+  schema_token?: string;
+  response_format?: "option_ids_v1" | "legacy_labels_v1";
 }
 
 /** Result of a successful application submission. */
