@@ -103,11 +103,15 @@ console.log(result.id, result.status); // "app_…", "submitted"
 
 ## Submission context and campaign attribution
 
-If your careers site submits through a server, forward the applicant's IP only
-when your hosting platform or trusted reverse proxy supplies it. Omit unknown
-values. A publishable key uses the IP that Kit observes. Forward a real
-Turnstile token through `turnstileToken` when your form collects one. Any checks
-reported under `client.portal_checks` describe your own portal's checks.
+`client` carries optional details about the visit for the hiring team. Send
+only values your site has and covers in its privacy notice, and omit the rest.
+If your careers site submits through a server, set `client.ip` only when your
+hosting platform or trusted reverse proxy supplies the applicant's address.
+With a secret key Kit records it on the consent receipt; without it the receipt
+has no IP. A publishable key always uses the IP Kit observes and ignores
+`client.ip`. Forward a real Turnstile token through `turnstileToken` when your
+form collects one. `client.portal_checks` reports your own portal's checks; Kit
+still verifies `turnstileToken` itself.
 
 ```ts
 import { createClient } from "@startupkit-app/jobs";
@@ -125,11 +129,39 @@ await serverKit.apply("tok_abc123", {
 });
 ```
 
-For a versioned form, send the current `schema_token` with
-`response_format: "option_ids_v1"`. Put one option ID in a select answer and
-an array of option IDs in a multi-select answer. See the
-[Public Jobs API](https://startupkit.app/docs/public-jobs-api) for the form
-contract, context field limits and validation errors.
+Unknown keys and invalid or overlong values in `client` are rejected with a
+422 `invalid_client_context`; `error.fields` names the path, such as
+`application.client.ip`. `utm` takes the five `utm_*` parameters your job page
+was opened with. See the
+[Public Jobs API](https://startupkit.app/docs/public-jobs-api) for every
+context field's limits.
+
+## Versioned application forms
+
+When `application_form.contract_version` is set, choice fields carry `choices`
+with a stable `id` and a `label`. Render the labels and submit the IDs: one ID
+for a `select`, an array of IDs for a `multi_select`. Send the form's
+`contract_version` as `response_format` and its `schema_token` with the
+application.
+
+```ts
+const job = await kit.getJob("tok_abc123", { cache: "no-store" });
+const { contract_version, schema_token, fields } = job.application_form;
+const pattern = fields.find((field) => field.name === "work_pattern")!;
+
+await kit.apply(job.id, {
+  email: "jane@example.com",
+  response_format: contract_version, // undefined on an unversioned form
+  schema_token,
+  responses: { [pattern.name]: [pattern.choices![0]!.id] },
+});
+```
+
+`schema_token` expires and changes when the employer edits the form, so read
+it from a fresh `getJob`, not a long-cached one. A stale token, or a versioned
+form submitted without `response_format`, is rejected with a 422
+`validation_failed`: fetch the job again and let the applicant review the
+changed questions before retrying.
 
 ## Resume upload flow
 
@@ -497,7 +529,8 @@ try {
 
 Error codes: `invalid_key` (401), `origin_not_allowed` (403), `not_found` (404),
 `already_applied` (409), `validation_failed` / `turnstile_failed` /
-`invalid_content_type` / `file_too_large` (422), `parameter_missing` (400).
+`invalid_client_context` / `invalid_content_type` / `file_too_large` (422),
+`parameter_missing` (400).
 `answerInsight` rejections throw `KitInsightError` (a `KitApiError` subclass);
 see [Optional questions after apply](#optional-questions-after-apply).
 

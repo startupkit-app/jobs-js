@@ -41,12 +41,13 @@ describe("apply", () => {
   it("POSTs the application envelope to the job's applications path", async () => {
     const { calls } = stubFetch(() => jsonResponse(submitted, 201));
 
+    const responses: Record<string, string> = { motivation: "I like shipping." };
     const input = {
       email: "jane@example.com",
       first_name: "Jane",
       last_name: "Doe",
       phone: "+48123123123",
-      responses: { motivation: "I like shipping." },
+      responses,
       resume_signed_id: "signed-abc",
       files: { portfolio: "signed-def" },
     };
@@ -83,7 +84,7 @@ describe("apply", () => {
     });
   });
 
-  it("keeps client context, campaign tags and versioned answers inside application", async () => {
+  it("keeps client context and campaign tags inside application", async () => {
     const { calls } = stubFetch(() => jsonResponse(submitted, 201));
     const input: ApplicationInput = {
       email: "jane@example.com",
@@ -94,14 +95,57 @@ describe("apply", () => {
         portal_checks: { honeypot: "clean" },
       },
       utm: { utm_source: "example-board" },
-      schema_token: "current-form-token",
-      response_format: "option_ids_v1",
-      responses: { work_pattern: ["11111111-1111-4111-8111-111111111111"] },
     };
 
     await serverClient().apply("tok_abc", input, { turnstileToken: "ts-token-1" });
 
     expect(calls[0]!.body).toEqual({ application: input, turnstile_token: "ts-token-1" });
+  });
+
+  it("answers a versioned form with its schema token and choice IDs", async () => {
+    const remote = "11111111-1111-4111-8111-111111111111";
+    const form = {
+      fields: [
+        {
+          name: "work_pattern",
+          type: "multi_select",
+          label: "Which working patterns suit you?",
+          required: true,
+          options: ["Remote"],
+          choices: [{ id: remote, label: "Remote" }],
+        },
+      ],
+      questions: [],
+      consent_disclosure_html: "",
+      resume: { required: false, content_types: ["application/pdf"], max_byte_size: 10485760 },
+      turnstile: { required: false, sitekey: null },
+      contract_version: "option_ids_v1",
+      schema_token: "current-form-token",
+      schema_revision: 2,
+    };
+    const { calls } = stubFetch((_, index) =>
+      index === 0 ? jsonResponse({ id: "tok_abc", application_form: form }) : jsonResponse(submitted, 201)
+    );
+    const kit = client();
+
+    const job = await kit.getJob("tok_abc");
+    const { contract_version, schema_token, fields } = job.application_form;
+    const field = fields[0]!;
+    await kit.apply(job.id, {
+      email: "jane@example.com",
+      response_format: contract_version,
+      schema_token,
+      responses: { [field.name]: (field.choices ?? []).map((choice) => choice.id) },
+    });
+
+    expect(calls[1]!.body).toEqual({
+      application: {
+        email: "jane@example.com",
+        response_format: "option_ids_v1",
+        schema_token: "current-form-token",
+        responses: { work_pattern: [remote] },
+      },
+    });
   });
 
   it("surfaces 409 already_applied as a KitApiError", async () => {

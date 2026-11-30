@@ -76,9 +76,17 @@ export type FormFieldType =
   | "file"
   | "url"
   | "select"
+  | "multi_select"
   | "checkbox"
   | "email"
   | "phone";
+
+/** One option of a `select` or `multi_select` field on a versioned form. */
+export interface FormFieldChoice {
+  /** Stable option ID: submit this, not the label. */
+  id: string;
+  label: string;
+}
 
 /** A built-in application form field. */
 export interface FormField {
@@ -87,7 +95,12 @@ export interface FormField {
   label: string;
   required: boolean;
   placeholder?: string;
+  /** Option labels. When `choices` is present, answer with its IDs instead. */
   options?: string[];
+  choices?: FormFieldChoice[];
+  help_text?: string;
+  /** Language the field's text is written in. */
+  content_locale?: string;
   max_length?: number;
 }
 
@@ -145,6 +158,14 @@ export interface ApplicationForm {
   consent_disclosure_html: string;
   resume: ResumeRequirements;
   turnstile: TurnstileConfig;
+  /**
+   * Present on a versioned form: send it as `response_format` together with
+   * `schema_token`, and answer choice fields with `choices[].id`.
+   */
+  contract_version?: "option_ids_v1";
+  /** Token for `ApplicationInput.schema_token`. It expires, and changes when the form does. */
+  schema_token?: string;
+  schema_revision?: number;
 }
 
 /** Full job detail as returned by `getJob`. */
@@ -197,22 +218,31 @@ export interface UploadTicket {
   };
 }
 
-/** Optional context from the career site that received the application. */
+/**
+ * Optional context from the career site that received the application. Unknown
+ * keys and invalid or overlong values are rejected with 422 `invalid_client_context`.
+ */
 export interface ApplicationClientContext {
-  /** Applicant IPv4/IPv6 address from a trusted ingress, honored for secret keys only. */
+  /** Applicant's IPv4 or IPv6 address from a trusted ingress. Honored for secret keys only. */
   ip?: string | null;
+  /** Up to 512 characters. */
   user_agent?: string;
+  /** Up to 128 characters. */
   accept_language?: string;
+  /** Absolute HTTP(S) URL, up to 2,048 characters. Kit keeps the scheme, host and path. */
   referrer?: string;
+  /** Absolute HTTP(S) URL, up to 2,048 characters. Kit keeps the scheme, host and path. */
   landing_url?: string;
-  /** ISO 8601 timestamps with an explicit UTC offset. */
+  /** ISO 8601 timestamp with `Z` or a UTC offset, such as `new Date().toISOString()`. */
   form_started_at?: string;
+  /** ISO 8601 timestamp with `Z` or a UTC offset. */
   submitted_at?: string;
   /** IANA time zone, such as `Europe/Warsaw`. */
   timezone?: string;
   geo?: {
     /** ISO 3166-1 alpha-2 country code. */
     country?: string;
+    /** IANA time zone. */
     timezone?: string;
   };
   /** Results from the portal's own checks, independent of Kit's verification. */
@@ -233,7 +263,10 @@ export interface ApplicationInput {
   first_name?: string;
   last_name?: string;
   phone?: string;
-  /** Answers keyed by field or question. Use option IDs for versioned choices. */
+  /**
+   * Answers keyed by `FormField.name` or `Question.key`. On a versioned form a
+   * `select` answer is one `choices[].id` and a `multi_select` answer an array of them.
+   */
   responses?: Record<string, string | string[]>;
   /** Signed id from `uploadFile` / `createUpload` for the resume. */
   resume_signed_id?: string;
@@ -241,8 +274,12 @@ export interface ApplicationInput {
   files?: Record<string, string>;
   client?: ApplicationClientContext;
   utm?: ApplicationUtm;
-  /** Current token from the form schema for versioned choices. */
+  /** `application_form.schema_token` from the job, required with `option_ids_v1`. */
   schema_token?: string;
+  /**
+   * Required when `application_form.contract_version` is set; send that value.
+   * `legacy_labels_v1` answers a `select` with its label and cannot answer a `multi_select`.
+   */
   response_format?: "option_ids_v1" | "legacy_labels_v1";
 }
 

@@ -18,6 +18,7 @@ export type {
   ClientOptions,
   ErrorEnvelope,
   FormField,
+  FormFieldChoice,
   FormFieldType,
   GetJobOptions,
   InsightAnswerInput,

@@ -1,5 +1,29 @@
 # @startupkit-app/jobs
 
+## 0.9.0
+
+### Minor Changes
+
+- Add optional submission context, campaign tags and versioned application forms to `apply`.
+
+  - `ApplicationInput.client` (`ApplicationClientContext`) carries optional visit
+    details: `ip`, `user_agent`, `accept_language`, `referrer`, `landing_url`,
+    `form_started_at`, `submitted_at`, `timezone`, `geo` and `portal_checks`.
+    `client.ip` is honored for secret keys only. Unknown keys and invalid or
+    overlong values are rejected with a 422 `invalid_client_context`.
+  - `ApplicationInput.utm` (`ApplicationUtm`) types the five `utm_*` campaign tags.
+  - Versioned forms: `ApplicationForm` gains `contract_version`, `schema_token` and
+    `schema_revision`; `FormField` gains `choices` (`FormFieldChoice`: `id`,
+    `label`), `help_text` and `content_locale`; `FormFieldType` gains
+    `multi_select`. `ApplicationInput` gains `schema_token` and `response_format`,
+    and a `responses` value can be a `string[]` for a `multi_select`.
+
+  When upgrading: a `switch` over `FormFieldType` needs a `multi_select` case, and
+  code that reads `ApplicationInput["responses"]` values must handle arrays. A
+  `Record<string, string>` still assigns to `responses`.
+
+  **`client` requires the matching Kit server release**; older servers ignore it.
+
 ## 0.8.0
 
 ### Minor Changes
