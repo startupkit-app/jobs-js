@@ -9,13 +9,16 @@ export type {
   TrackEventName,
 } from "./tracker";
 export type {
+  ApplicationClientContext,
   ApplicationForm,
   ApplicationInput,
   ApplicationInsights,
   ApplicationResult,
+  ApplicationUtm,
   ClientOptions,
   ErrorEnvelope,
   FormField,
+  FormFieldChoice,
   FormFieldType,
   GetJobOptions,
   InsightAnswerInput,
