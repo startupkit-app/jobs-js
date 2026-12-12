@@ -319,11 +319,13 @@ recruiter's message in a `<video controls playsinline>` element. Try `play()`
 with sound when the question opens. Keep the controls available if the browser
 blocks playback. Pause the message before recording.
 
-Ask for camera and microphone access when the candidate chooses **Record**.
-Stop at `max_duration_seconds` (currently 90), release both tracks and let the
-candidate review or retake locally. Let them choose an existing MP4 or WebM
-without opening the camera. Check the video against `max_bytes` (currently
-25 MiB). Only **Share video** should trigger the two calls below.
+Ask for camera and microphone access when the candidate chooses **Record video**.
+Show a preview and wait for **Start recording**. Stop at `max_duration_seconds`
+(currently 90), release both tracks and let the candidate review or retake
+locally. Let them choose an existing MP4 or WebM without opening the camera.
+Keep the previous take if they cancel a replacement. Check the video against
+`max_bytes` (currently 25 MiB). Only **Share video** should trigger the two
+calls below.
 
 ```ts
 // Browser with a publishable key, using the question and token from your server.

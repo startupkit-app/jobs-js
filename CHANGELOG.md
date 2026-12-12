@@ -21,8 +21,8 @@
   `kit.createInsightVideoUpload({ token, id, blob })` instead.
 - Export `InsightVideoInput` and `InsightVideoUploadInput`. See the
   [integration guide](README.md#video-answers) and
-  [local demo](README.md#try-the-video-question-locally) for recording, preview,
-  retakes and submission.
+  [local demo](README.md#try-the-video-question-locally) for camera preview,
+  recording, file selection, retakes and explicit sharing.
 
 ## 0.9.0
 
