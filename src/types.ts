@@ -197,7 +197,7 @@ export interface Page<T> {
   nextPage(): Promise<Page<T>> | null;
 }
 
-/** Blob metadata for `createUpload`. `checksum` is a base64-encoded MD5. */
+/** Blob metadata for `createUpload` and `createInsightVideoUpload`. */
 export interface UploadMeta {
   filename: string;
   byte_size: number;
@@ -206,7 +206,7 @@ export interface UploadMeta {
   content_type: string;
 }
 
-/** Result of `createUpload` — a signed id plus direct-upload instructions. */
+/** A signed id plus direct-upload instructions. */
 export interface UploadTicket {
   signed_id: string;
   filename: string;
@@ -283,7 +283,12 @@ export interface ApplicationInput {
   response_format?: "option_ids_v1" | "legacy_labels_v1";
 }
 
-/** Result of a successful application submission. */
+/** Publishable keys receive the same acknowledgement for new and repeat submissions. */
+export interface ApplicationAcknowledgment {
+  status: "accepted";
+}
+
+/** Result of a successful application submitted with a secret key. */
 export interface ApplicationResult {
   /** Application id (`app_…`). */
   id: string;
@@ -308,11 +313,13 @@ export type InsightQuestionType =
   | "date"
   | "url"
   | "tags"
-  | "rating";
+  | "rating"
+  | "video";
 
 /**
  * An insight answer: a string (`text`, `textarea`, `select`, `url`, and `date`
  * as `YYYY-MM-DD`), a number (`number`, `rating`), a boolean, or a list of tags.
+ * For video, send the upload's signed id and receive `true` once saved.
  */
 export type InsightAnswerValue = string | number | boolean | string[];
 
@@ -333,16 +340,21 @@ export interface InsightQuestion {
   max_length?: number;
   /** Most tags a `tags` answer may have. */
   max_tags?: number;
-  /** The candidate's saved answer. Absent until they answer. */
+  /** Optional recruiter video for a `video` question. Always show the text prompt too. */
+  prompt_video_url?: string;
+  /** Stop recording after this many seconds for a `video` question. */
+  max_duration_seconds?: number;
+  /** Maximum size of a `video` answer in bytes. */
+  max_bytes?: number;
+  /** Absent until answered. A saved video is represented only by `true`. */
   answer?: InsightAnswerValue;
 }
 
 /** Returned by `apply` when the employer asks optional questions. */
 export interface ApplicationInsights {
   /**
-   * Bearer capability for `answerInsight`: anyone holding it can answer for the
-   * candidate until `expires_at`. Keep it server-side or in memory; never put it
-   * in a URL.
+   * Anyone with this token can upload a video and answer for the candidate
+   * until `expires_at`. Keep it server-side or in memory, never in a URL.
    */
   token: string;
   /** ISO 8601 timestamp after which answers are refused. */
@@ -351,13 +363,27 @@ export interface ApplicationInsights {
   questions: InsightQuestion[];
 }
 
-/** Payload for `answerInsight`. */
-export interface InsightAnswerInput {
+interface InsightTarget {
   /** `ApplicationInsights.token` from the `apply` result. */
   token: string;
   /** `InsightQuestion.id`. */
   id: string;
+}
+
+/** Payload for `answerInsight`. */
+export interface InsightAnswerInput extends InsightTarget {
   value: InsightAnswerValue;
+}
+
+/** Metadata for issuing a direct upload ticket for one video question. */
+export interface InsightVideoUploadInput extends InsightTarget {
+  blob: UploadMeta;
+}
+
+/** An approved recording to upload before calling `answerInsight`. */
+export interface InsightVideoInput extends InsightTarget {
+  /** MP4 or WebM, including a MediaRecorder blob with a codecs parameter. */
+  file: Blob;
 }
 
 /** Result of a saved answer. */

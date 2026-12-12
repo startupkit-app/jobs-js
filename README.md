@@ -98,8 +98,13 @@ const result = await kit.apply(
   { turnstileToken } // from the Turnstile widget callback
 );
 
-console.log(result.id, result.status); // "app_…", "submitted"
+console.log(result.status); // "accepted"
 ```
+
+Publishable keys receive HTTP 202 and only `{ status: "accepted" }` for both
+new and repeat applications. Show the same acknowledgement in both cases.
+To show [optional questions](#optional-questions-after-apply) immediately,
+submit from your server with a secret key.
 
 ## Submission context and campaign attribution
 
@@ -222,8 +227,9 @@ the `PUT` yourself.
 ## Optional questions after apply
 
 An employer can ask a few optional questions once someone has applied ("Which
-city are you based in?"). When it does and they are still open, the `apply`
-result carries `insights`: a `token`, its `expires_at` deadline, and the
+city are you based in?"). When a candidate submits a CV and the questions
+are still open, a **server-side** `apply` with a secret key can return
+`insights`. It includes a `token`, its `expires_at` deadline, and the
 `questions` in the employer's order. Show them after the "application sent"
 message and save each answer with `answerInsight`. The application is complete
 without them.
@@ -271,6 +277,7 @@ Render each question by `type` and send `value` as:
 | `url` | URL field | string; a bare host is saved as `https://…` |
 | `tags` | checkboxes for any `choices` plus free entry; up to `max_tags`, each up to `max_length` characters | string[] |
 | `rating` | 1 to `max` | number |
+| `video` | camera recording or existing file with preview | `signed_id` from [a video upload](#video-answers) |
 
 - Every question is optional. A skipped question needs no request; an empty
   value is rejected as `blank`, not saved as a skip.
@@ -299,6 +306,54 @@ usually an `InsightErrorCode` and whose `id` names the question:
   non-JSON body): treat it like `invalid` and show `error.message`.
 
 Answers are rate limited; a 429 is a plain `KitApiError`.
+
+### Video answers
+
+With SDK 0.10.0 and the matching Kit release, a job can ask for a short video
+after a candidate submits a CV. Add a `video` case wherever you render
+`insights.questions`. The application is already complete. Keep the confirmation
+visible and offer **Skip** without requesting camera access or uploading anything.
+
+Show `question.prompt` as text. If `prompt_video_url` is present, play the
+recruiter's message in a `<video controls playsinline>` element. Try `play()`
+with sound when the question opens. Keep the controls available if the browser
+blocks playback. Pause the message before recording.
+
+Ask for camera and microphone access when the candidate chooses **Record**.
+Stop at `max_duration_seconds` (currently 90), release both tracks and let the
+candidate review or retake locally. Let them choose an existing MP4 or WebM
+without opening the camera. Check the video against `max_bytes` (currently
+25 MiB). Only **Share video** should trigger the two calls below.
+
+```ts
+// Browser with a publishable key, using the question and token from your server.
+async function sendVideo(token: string, id: string, file: Blob) {
+  const { signed_id } = await kit.uploadInsightVideo({ token, id, file });
+  const { answer, remaining } = await kit.answerInsight({ token, id, value: signed_id });
+  return { saved: answer.value === true, remaining };
+}
+```
+
+`uploadInsightVideo` accepts a WebM or MP4 `Blob` or `File`. It removes codec
+parameters from the MIME type, calculates the checksum, and sends the bytes
+directly to storage. The subsequent `answerInsight` call attaches the recording
+to the application. Kit returns only `true` for a saved video. Leave the
+confirmation in place if either step fails so the candidate can retry or skip.
+
+**Using a server key?** Keep the key and insight token on your server. Have the
+browser compute the file's metadata and send it to your server, then call
+`kit.createInsightVideoUpload({ token, id, blob })` there. The SDK posts to
+`/api/public/v1/insight_answers/:id/video_upload`. The `blob` has the same
+fields as `createUpload` including `filename`, `byte_size`, base64 MD5
+`checksum` and `content_type` (`video/webm` or `video/mp4`).
+Return the ticket to the browser. PUT the recording
+to `direct_upload.url` with `direct_upload.headers` and no Kit credentials.
+After a successful PUT, call `answerInsight` on your server with the ticket's
+`signed_id` as `value`. Treat both the URL and signed id as private.
+
+See the [browser recorder](examples/video-answers.js) for playback, recording,
+review and upload, or the [Next.js job board](https://github.com/startupkit-app/nextjs-job-board)
+for a server-backed careers site.
 
 ## Talent pool
 
@@ -511,7 +566,7 @@ try {
 } catch (error) {
   if (error instanceof KitApiError) {
     switch (error.code) {
-      case "already_applied": // 409
+      case "already_applied": // 409 with a secret key
         break;
       case "validation_failed": // 422 — see error.fields
         console.log(error.fields); // { email: ["is invalid"], … }
@@ -528,7 +583,7 @@ try {
 ```
 
 Error codes: `invalid_key` (401), `origin_not_allowed` (403), `not_found` (404),
-`already_applied` (409), `validation_failed` / `turnstile_failed` /
+`already_applied` (409 with a secret key), `validation_failed` / `turnstile_failed` /
 `invalid_client_context` / `invalid_content_type` / `file_too_large` (422),
 `parameter_missing` (400).
 `answerInsight` rejections throw `KitInsightError` (a `KitApiError` subclass);
@@ -544,8 +599,11 @@ client.allJobs(params?, options?): AsyncIterable<Job>
 client.getJob(publicToken, options?): Promise<JobDetail>
 client.createUpload(meta): Promise<UploadTicket>
 client.uploadFile(file, meta?): Promise<{ signed_id: string }>
-client.apply(publicToken, input, opts?): Promise<ApplicationResult>
+client.apply(publicToken, input, opts?): Promise<ApplicationResult> // secret key
+client.apply(publicToken, input, opts?): Promise<ApplicationAcknowledgment> // publishable key
 client.answerInsight({ token, id, value }): Promise<InsightAnswerResult>
+client.createInsightVideoUpload({ token, id, blob }): Promise<UploadTicket>
+client.uploadInsightVideo({ token, id, file }): Promise<{ signed_id: string }>
 client.getTalentPool(): Promise<TalentPoolForm>
 client.joinTalentPool(input, opts?): Promise<TalentPoolResult>
 
@@ -577,16 +635,37 @@ Stage compensation is separate from the role's recurring `salary` and is omitted
 for unpaid stages.
 
 All request/response types (`Job`, `JobDetail`, `ApplicationInput`,
-`ApplicationResult`, `ApplicationInsights`, `InsightQuestion`,
-`InsightAnswerResult`, `InsightErrorCode`, `Page`, `FormField`, `Question`,
+`ApplicationResult`, `ApplicationAcknowledgment`, `ApplicationInsights`, `InsightQuestion`,
+`InsightAnswerResult`, `InsightErrorCode`, `InsightVideoInput`,
+`InsightVideoUploadInput`, `UploadMeta`, `UploadTicket`, `Page`, `FormField`, `Question`,
 `StageCompensation`, `Locale`, `GetJobOptions`, `KitTracker`, `TrackerOptions`,
 `TrackEvent`, …) are exported.
 
 ## Examples
 
 - [`examples/node-list-jobs.ts`](examples/node-list-jobs.ts) — server-side listing
-- [`examples/browser-apply.html`](examples/browser-apply.html) — browser form with Turnstile + resume upload
+- [`examples/browser-apply.html`](examples/browser-apply.html) — Turnstile, resume upload and a generic receipt when served as a standalone page
 - [`examples/browser-track.html`](examples/browser-track.html) — job page feeding Kit's analytics (view → started → submitted)
+
+### Try the video question locally
+
+Use a test job with an optional video question and a simple application form.
+This submits a real application to the configured account. Allow
+`http://127.0.0.1:4173` on your publishable key. Set `KIT_PUBLISHABLE_KEY` and
+`KIT_SECRET_KEY` in your shell for the same Kit account. From a checkout run
+
+```sh
+npm ci
+npm run build
+node examples/serve-apply.mjs YOUR_JOB_TOKEN
+```
+
+Open the printed URL, attach a test CV and apply. The
+[local Node server](examples/serve-apply.mjs) submits the application and
+returns the questions. The browser keeps the answer token in memory and uses
+the publishable key for uploads. Try a retake, choose a file, or skip. The
+demo handles video questions only. For a full question deck with server-side
+token handling, see the [Next.js template](https://github.com/startupkit-app/nextjs-job-board).
 
 ## New-job email alerts
 

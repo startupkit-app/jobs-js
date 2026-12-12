@@ -1,11 +1,12 @@
 import { KitApiError, KitNetworkError } from "./errors";
 import { isBrowser } from "./internal/env";
 import { listJobs, allJobs, getJob } from "./resources/jobs";
-import { createUpload, uploadFile } from "./resources/uploads";
+import { createInsightVideoUpload, createUpload, uploadFile, uploadInsightVideo } from "./resources/uploads";
 import { answerInsight, apply } from "./resources/applications";
 import { getTalentPool, joinTalentPool } from "./resources/talent-pool";
 import { getJobAlerts, createJobAlertSubscription } from "./resources/job-alerts";
 import type {
+  ApplicationAcknowledgment,
   ApplicationInput,
   ApplicationResult,
   ClientOptions,
@@ -13,6 +14,8 @@ import type {
   GetJobOptions,
   InsightAnswerInput,
   InsightAnswerResult,
+  InsightVideoInput,
+  InsightVideoUploadInput,
   Job,
   JobAlertForm,
   JobAlertSubscriptionInput,
@@ -49,7 +52,7 @@ export interface Http {
 }
 
 /** The client returned by `createClient`. */
-export interface KitJobsClient {
+export interface KitJobsClient<Submission = ApplicationResult | ApplicationAcknowledgment> {
   /** Lists published jobs, one page at a time. */
   listJobs(params?: ListJobsParams, options?: RequestOptions): Promise<Page<Job>>;
   /** Iterates every published job across all pages. */
@@ -67,17 +70,21 @@ export interface KitJobsClient {
     file: Blob | File,
     meta?: { filename?: string; content_type?: string }
   ): Promise<{ signed_id: string }>;
-  /** Submits an application to a job. */
+  /** Submits an application. Only secret keys return an id and optional questions. */
   apply(
     publicToken: string,
     input: ApplicationInput,
     opts?: { turnstileToken?: string }
-  ): Promise<ApplicationResult>;
+  ): Promise<Submission>;
   /**
    * Saves the candidate's answer to one optional question from
    * `ApplicationResult.insights`. Throws `KitInsightError` when it is rejected.
    */
   answerInsight(input: InsightAnswerInput): Promise<InsightAnswerResult>;
+  /** Get a direct upload ticket for one post-application video question. */
+  createInsightVideoUpload(input: InsightVideoUploadInput): Promise<UploadTicket>;
+  /** Upload a candidate's chosen take. Send the returned signed_id to `answerInsight` as `value`. */
+  uploadInsightVideo(input: InsightVideoInput): Promise<{ signed_id: string }>;
   /** Fetches availability, privacy notice and spam-protection requirements for job alerts. */
   getJobAlerts(options?: RequestOptions): Promise<JobAlertForm>;
   /**
@@ -185,6 +192,13 @@ function createHttp(baseUrl: string, apiKey: string | undefined): Http {
  * `secretKey` (`sk_…`, server-only). Using a secret key in a browser
  * throws immediately.
  */
+export function createClient(
+  options: ClientOptions & { secretKey: string | undefined; publishableKey?: never }
+): KitJobsClient<ApplicationResult>;
+export function createClient(
+  options: ClientOptions & { publishableKey: string | undefined; secretKey?: never }
+): KitJobsClient<ApplicationAcknowledgment>;
+export function createClient(options?: ClientOptions): KitJobsClient;
 export function createClient(options: ClientOptions = {}): KitJobsClient {
   const { publishableKey, secretKey, baseUrl } = options;
 
@@ -215,6 +229,8 @@ export function createClient(options: ClientOptions = {}): KitJobsClient {
     uploadFile: (file, meta) => uploadFile(http, file, meta),
     apply: (publicToken, input, opts) => apply(http, publicToken, input, opts),
     answerInsight: (input) => answerInsight(http, input),
+    createInsightVideoUpload: (input) => createInsightVideoUpload(http, input),
+    uploadInsightVideo: (input) => uploadInsightVideo(http, input),
     getJobAlerts: (options) => getJobAlerts(http, options),
     createJobAlertSubscription: (input, opts) => createJobAlertSubscription(http, input, opts),
     getTalentPool: (options) => getTalentPool(http, options),
