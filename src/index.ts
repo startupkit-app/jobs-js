@@ -9,6 +9,7 @@ export type {
   TrackEventName,
 } from "./tracker";
 export type {
+  ApplicationAcknowledgment,
   ApplicationClientContext,
   ApplicationForm,
   ApplicationInput,
@@ -27,6 +28,8 @@ export type {
   InsightErrorCode,
   InsightQuestion,
   InsightQuestionType,
+  InsightVideoInput,
+  InsightVideoUploadInput,
   Job,
   JobAlertForm,
   JobAlertSubscriptionInput,

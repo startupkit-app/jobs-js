@@ -1,6 +1,7 @@
 import type { Http } from "../client";
 import { KitApiError, KitInsightError } from "../errors";
 import type {
+  ApplicationAcknowledgment,
   ApplicationInput,
   ApplicationResult,
   InsightAnswerInput,
@@ -12,7 +13,7 @@ export function apply(
   publicToken: string,
   input: ApplicationInput,
   opts: { turnstileToken?: string } = {}
-): Promise<ApplicationResult> {
+): Promise<ApplicationResult | ApplicationAcknowledgment> {
   const body: { application: ApplicationInput; turnstile_token?: string } = {
     application: input,
   };
@@ -20,7 +21,7 @@ export function apply(
     body.turnstile_token = opts.turnstileToken;
   }
 
-  return http.request<ApplicationResult>(
+  return http.request<ApplicationResult | ApplicationAcknowledgment>(
     "POST",
     `/api/public/v1/jobs/${encodeURIComponent(publicToken)}/applications`,
     { body }

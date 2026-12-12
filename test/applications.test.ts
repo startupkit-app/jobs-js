@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import { createClient, KitApiError, KitInsightError, type ApplicationInput } from "../src/index";
 import { jsonResponse, stubFetch } from "./helpers";
 
@@ -38,6 +38,15 @@ afterEach(() => {
 });
 
 describe("apply", () => {
+  it("acknowledges a browser submission without an application id or answer token", async () => {
+    const { calls } = stubFetch(() => jsonResponse({ status: "accepted" }, 202));
+    const result = await client().apply("tok_abc", { email: "jane@example.com" });
+
+    expect(calls[0]!.headers.Authorization).toBe("Bearer pk_test");
+    expectTypeOf(result.status).toEqualTypeOf<"accepted">();
+    expect(result).toEqual({ status: "accepted" });
+  });
+
   it("POSTs the application envelope to the job's applications path", async () => {
     const { calls } = stubFetch(() => jsonResponse(submitted, 201));
 
@@ -51,7 +60,7 @@ describe("apply", () => {
       resume_signed_id: "signed-abc",
       files: { portfolio: "signed-def" },
     };
-    const result = await client().apply("tok_abc", input);
+    const result = await serverClient().apply("tok_abc", input);
 
     expect(calls[0]!.method).toBe("POST");
     expect(calls[0]!.url.pathname).toBe("/api/public/v1/jobs/tok_abc/applications");
@@ -60,7 +69,7 @@ describe("apply", () => {
   });
 
   it("passes turnstile_token at the top level when provided", async () => {
-    const { calls } = stubFetch(() => jsonResponse(submitted, 201));
+    const { calls } = stubFetch(() => jsonResponse({ status: "accepted" }, 202));
 
     await client().apply(
       "tok_abc",
@@ -75,7 +84,7 @@ describe("apply", () => {
   });
 
   it("omits turnstile_token when not provided", async () => {
-    const { calls } = stubFetch(() => jsonResponse(submitted, 201));
+    const { calls } = stubFetch(() => jsonResponse({ status: "accepted" }, 202));
 
     await client().apply("tok_abc", { email: "jane@example.com" });
 
@@ -126,7 +135,7 @@ describe("apply", () => {
     const { calls } = stubFetch((_, index) =>
       index === 0 ? jsonResponse({ id: "tok_abc", application_form: form }) : jsonResponse(submitted, 201)
     );
-    const kit = client();
+    const kit = serverClient();
 
     const job = await kit.getJob("tok_abc");
     const { contract_version, schema_token, fields } = job.application_form;
@@ -161,7 +170,7 @@ describe("apply", () => {
       )
     );
 
-    const error = await client()
+    const error = await serverClient()
       .apply("tok_abc", { email: "jane@example.com" })
       .catch((e: unknown) => e);
 
@@ -198,7 +207,7 @@ describe("apply", () => {
   it("returns the optional insight questions when the employer asks some", async () => {
     stubFetch(() => jsonResponse({ ...submitted, insights }, 201));
 
-    const result = await client().apply("tok_abc", { email: "jane@example.com" });
+    const result = await serverClient().apply("tok_abc", { email: "jane@example.com", resume_signed_id: "cv" });
 
     expect(result.insights).toEqual(insights);
     expect(result.insights?.questions[1]?.choices).toEqual([
@@ -213,7 +222,7 @@ describe("apply", () => {
   it("leaves insights undefined when the response has none", async () => {
     stubFetch(() => jsonResponse(submitted, 201));
 
-    const result = await client().apply("tok_abc", { email: "jane@example.com" });
+    const result = await serverClient().apply("tok_abc", { email: "jane@example.com" });
 
     expect(result.insights).toBeUndefined();
   });

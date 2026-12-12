@@ -1,5 +1,29 @@
 # @startupkit-app/jobs
 
+## 0.10.0
+
+### Minor Changes
+
+- Support optional video questions after CV submission. Requires the matching
+  Kit server release. Existing jobs without video questions need no changes.
+- `apply` now reflects the key used. A publishable key receives
+  `ApplicationAcknowledgment` with only `status: "accepted"`. For an application
+  id or optional questions, call `apply` on your server with a secret key.
+  That result remains `ApplicationResult`. If your client accepts either
+  key type, check `result.status === "submitted"` before reading `id` or `insights`.
+- Add a `video` case to switches and maps over `InsightQuestionType`. Show the
+  question's `prompt` and optional `prompt_video_url`. Use `max_duration_seconds`
+  and `max_bytes` for recording limits. Candidates can always skip.
+- After the candidate reviews a take, call
+  `kit.uploadInsightVideo({ token, id, file })` and pass its `signed_id` to
+  `kit.answerInsight({ token, id, value: signed_id })`. A saved video appears
+  as `true`. Server-backed sites can issue a direct upload ticket with
+  `kit.createInsightVideoUpload({ token, id, blob })` instead.
+- Export `InsightVideoInput` and `InsightVideoUploadInput`. See the
+  [integration guide](README.md#video-answers) and
+  [local demo](README.md#try-the-video-question-locally) for camera preview,
+  recording, file selection, retakes and explicit sharing.
+
 ## 0.9.0
 
 ### Minor Changes
