@@ -1,5 +1,11 @@
 # @startupkit-app/jobs
 
+## Unreleased
+
+- When a candidate switches tabs, the browser example stops the camera and
+  microphone and keeps the recording for local review. It enables **Share video**
+  only after the preview confirms the selected file contains a video track.
+
 ## 0.10.0
 
 ### Minor Changes

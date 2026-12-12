@@ -71,21 +71,25 @@ export function offerVideoAnswers(kit, { token, questions }, receipt) {
         record.hidden = true;
         if (step === "idle" && !message) message = "You can choose a video from this device.";
       }
-      send.disabled = skip.disabled = step === "sending";
-      send.textContent = send.disabled ? "Sharing…" : "Share video";
+      skip.disabled = step === "sending";
+      send.disabled = step !== "review" || !hasVideo();
+      send.textContent = step === "sending" ? "Sharing…" : "Share video";
       status.textContent = message;
     }
 
-    function releaseCamera() {
+    function stopRecording() {
       request = null;
       clearInterval(timer);
-      if (recorder) {
-        recorder.onstop = recorder.onerror = recorder.ondataavailable = null;
-        if (recorder.state === "recording") recorder.stop();
-        recorder = null;
-      }
+      // Release both devices now. The final data and stop events arrive later.
+      if (recorder?.state === "recording") recorder.stop();
       live.srcObject?.getTracks().forEach(track => track.stop());
       live.srcObject = null;
+    }
+
+    function releaseCamera() {
+      if (recorder) recorder.onstop = recorder.onerror = recorder.ondataavailable = null;
+      stopRecording();
+      recorder = null;
     }
 
     function discard() {
@@ -109,7 +113,8 @@ export function offerVideoAnswers(kit, { token, questions }, receipt) {
       if (!document.hidden) return;
       intro.pause();
       take.pause();
-      if (request) back();
+      if (recorder?.state === "recording") stopRecording();
+      else if (request) back();
     }
 
     function back(message) {
@@ -141,6 +146,18 @@ export function offerVideoAnswers(kit, { token, questions }, receipt) {
       show("review");
       take.focus();
     }
+
+    function hasVideo() {
+      return take.currentSrc === preview && !take.error && take.readyState >= take.HAVE_METADATA &&
+        take.videoWidth > 0 && take.videoHeight > 0;
+    }
+
+    take.onloadedmetadata = take.onerror = () => {
+      // A replacement may still be waiting for its own metadata.
+      if (take.currentSrc !== preview || take.hidden || skip.disabled) return;
+      send.disabled = !hasVideo();
+      status.textContent = send.disabled ? "Choose an MP4 or WebM with playable video." : "";
+    };
 
     function chooseFile() {
       intro.pause();
@@ -200,9 +217,10 @@ export function offerVideoAnswers(kit, { token, questions }, receipt) {
       tick();
       timer = setInterval(tick, 250);
     };
-    stop.onclick = () => { if (recorder?.state === "recording") recorder.stop(); };
+    stop.onclick = stopRecording;
 
     send.onclick = async () => {
+      if (send.disabled || !hasVideo()) return;
       take.pause();
       show("sending", "Sharing your video with the hiring team…");
       try {
